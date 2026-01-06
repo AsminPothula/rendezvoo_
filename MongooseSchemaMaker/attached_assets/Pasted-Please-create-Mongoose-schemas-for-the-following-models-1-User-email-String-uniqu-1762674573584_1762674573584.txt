@@ -1,0 +1,138 @@
+Please create Mongoose schemas for the following models:
+
+1.  **User:**
+    * `email` (String, unique, required)
+    * `password` (String, required - will store hash)
+    * `role` (String, enum: ['attendee', 'speaker', 'admin'], default: 'attendee')
+    * `firstName` (String)
+    * `lastName` (String)
+
+2.  **Event:**
+    * `title` (String, required)
+    * `description` (String)
+    * `date` (Date)
+    * `venue` (String)
+    * `capacity` (Number)
+    * `organizer` (ObjectId, ref: 'User')
+    * `isPublished` (Boolean, default: false)
+    * `isAcceptingSpeakers` (Boolean, default: false) // For speakers to apply
+    * `ticketTypes` (Array of objects: [{ name: String, price: Number }])
+
+3.  **Session:** (Part of an Event)
+    * `title` (String)
+    * `time` (Date)
+    * `room` (String)
+    * `event` (ObjectId, ref: 'Event')
+    * `speaker` (ObjectId, ref: 'User', nullable: true) // The *assigned* speaker
+    * `invitationStatus` (String, enum: ['none', 'pending', 'accepted', 'declined'], default: 'none') // Status of the speaker assignment
+    * `uploads` (Array of strings - URLs to slides/files)
+
+4.  **Registration:**
+    * `user` (ObjectId, ref: 'User')
+    * `event` (ObjectId, ref: 'Event')
+    * `ticketType` (String)
+    * `ticketCode` (String, unique - for QR code)
+    * `status` (String, enum: ['registered', 'checked-in'], default: 'registered')
+
+5.  **SpeakerProfile:**
+    * `user` (ObjectId, ref: 'User', unique)
+    * `bio` (String)
+    * `topics` (Array of Strings)
+    * `links` (Array of objects: [{ name: String, url: String }])
+
+6.  **Feedback:**
+    * `user` (ObjectId, ref: 'User')
+    * `event` (ObjectId, ref: 'Event')
+    * `rating` (Number, min: 1, max: 5)
+    * `comment` (String)
+
+7.  **Message:**
+    * `sender` (ObjectId, ref: 'User')
+    * `receiver` (ObjectId, ref: 'User')
+    * `event` (ObjectId, ref: 'Event') // Context for the message
+    * `content` (String)
+    * `timestamp` (Date, default: Date.now)
+
+8.  **Application:** (Used when speakers *apply* to an event)
+    * `speaker` (ObjectId, ref: 'User', required)
+    * `event` (ObjectId, ref: 'Event', required)
+    * `status` (String, enum: ['pending', 'viewed', 'accepted', 'rejected'], default: 'pending')
+    * `pitch` (String, optional - "Why you want to speak")
+
+### Detailed Feature Breakdown by User Role
+
+Generate the API routes (backend) and React components (frontend) for the following features. Implement role-based access control for all routes.
+
+#### 1. Attendee (Default User)
+* **Auth:**
+    * Log in (email/password)
+    * Sign up (email/password, name)
+* **Events:**
+    * Register/RSVP for events (handle free and simple paid stubs).
+    * View/download a digital ticket (generate a QR code and a code string from the `Registration.ticketCode`).
+* **Personal Dashboard ("My Events"):**
+    * List of upcoming events (registered for).
+    * List of past events (attended).
+* **Check-in:**
+    * A view of their ticket/QR code for scanning.
+    * (At venue) A "Mark as checked in" button that appears based on event time (simple implementation).
+* **Notifications:**
+    * Receive email notifications (e.g., event reminders, changes) - *Stub the email sending function*.
+* **Feedback:**
+    * Submit feedback after an event (5-star rating + short comment).
+
+#### 2. Speaker
+* **Auth:**
+    * All Attendee auth features. Role is 'speaker'.
+* **Profile:**
+    * Create/update speaker profile (bio, topics, social/website links).
+* **Event Interaction (Workflow A: Speaker Applies):**
+    * View a list of events where `Event.isAcceptingSpeakers` is true.
+    * "Apply to Speak" button on an event. This creates a new `Application` document with status 'pending'.
+* **Event Interaction (Workflow B: Admin Invites):**
+    * **View Invitations:** A "My Invitations" dashboard. This list shows all `Session` documents where `speaker` is their user ID and `invitationStatus` is 'pending'.
+    * **Respond to Invitations:** For each pending invitation, the speaker has "Accept" and "Decline" buttons.
+        * **"Accept"** updates the `Session.invitationStatus` to 'accepted'.
+        * **"Decline"** updates the `Session.invitationStatus` to 'declined'.
+* **Session Management:**
+    * Once a session's `invitationStatus` is 'accepted', the speaker can:
+        * View their assigned session(s) in a "My Schedule" list.
+        * Upload slides/files to their assigned `Session` (this updates the `uploads` array).
+    * Message with the event admin (simple threaded message view, filtered by event).
+
+#### 3. Organizer / Admin
+* **Auth:**
+    * All Attendee auth features. Role is 'admin'.
+* **Event Management (CRUD):**
+    * Create, edit, delete events (title, date/time, venue, description, capacity).
+    * Toggle `Event.isAcceptingSpeakers` (for speakers to apply to).
+    * Publish/unpublish events.
+* **Speaker & Application Management:**
+    * **View Applications:** A dashboard to view all `Application` documents for their event. They can "Accept" or "Reject" applications.
+* **Schedule Management:**
+    * Add/edit/remove sessions for an event (title, time, room).
+    * **Invite/Assign Speakers:**
+        * **Step 1:** Admin clicks "Assign Speaker" for a session.
+        * **Step 2:** Admin searches for and selects a user with the 'speaker' role.
+        * **Step 3:** Assigning the speaker sets `Session.speaker` to the speaker's User ID and `Session.invitationStatus` to 'pending'. This triggers the invitation on the speaker's dashboard.
+    * **Track Status:** The schedule dashboard must clearly show the status of each session (e.g., "Speaker: Jane Doe - **Pending**", "Speaker: John Smith - **Accepted**").
+* **Ticketing:**
+    * Create ticket types for an event (e.g., Free, General).
+    * (Backend) Generate a unique `ticketCode` on each new registration.
+* **Attendee Management:**
+    * View registration list (searchable, exportable as JSON/CSV).
+    * See registration status (registered/checked-in).
+* **Check-in Dashboard:**
+    * Live dashboard for check-in.
+    * Ability to use a (webcam) QR scanner to read attendee tickets and update their `Registration.status`.
+    * Manual toggle to check-in users.
+* **Communications:**
+    * Send email notifications to: all registrants of an event, or all *accepted* speakers.
+* **Feedback:**
+    * View feedback (ratings/comments) per event.
+    * Export feedback as CSV.
+* **Reporting (Simple Charts):**
+    * Registrations over time (line chart).
+    * Attendance rate (checked-in / registered) (pie chart or percentage).
+    * Top sessions (by check-ins) (bar chart).
+    * Average feedback score (number display).
